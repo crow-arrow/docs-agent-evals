@@ -147,3 +147,9 @@ def test_the_real_sdk_accepts_the_requests(mode):
     assert ("tools" in sent[0]) is (mode == SEARCH)
     if mode == SEARCH:
         assert sent[1]["messages"][2]["content"][0]["tool_use_id"] == "t1"
+
+
+def test_the_tone_is_a_part_of_the_rules_and_can_be_empty(tmp_path):
+    assert "- Like a pirate.\n" in build_rules(Config(tmp_path, "X", tone="Like a pirate."))
+    assert "helpful colleague" in build_rules(Config(tmp_path, "X"))
+    assert "tone" not in build_rules(Config(tmp_path, "X", tone="")).lower()

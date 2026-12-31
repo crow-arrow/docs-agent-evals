@@ -147,7 +147,7 @@ def run_set(args: argparse.Namespace, make_client) -> int:
             continue
         now = datetime.now(UTC).strftime("%Y-%m-%dT%H%M%SZ")
         run_dir = config.results / f"{now}_{args.set}_{model}_{mode}"
-        about = {"set": args.set, "rules": config.rules_file.stem}
+        about = {"set": args.set, "rules": config.rules_file.stem, "tone_setting": config.tone}
         try:
             summary = run(agent, cases, prices, limit, run_dir, about)
         except TypeError:
@@ -184,19 +184,28 @@ def judge(args: argparse.Namespace, make_client, poll_seconds: float) -> int:
     else:
         newest = newest_run(config.results)
         run_dirs = [newest] if newest else []
-    controls = []
+    tone_rules = ""
+    if config.check_tone:
+        tone_rules = config.tone_rules_file.read_text(encoding="utf-8").strip()
+    controls, tone_controls = [], []
     if args.controls:
-        if config.controls_file is None:
-            raise SystemExit("--controls needs a file: controls in [judge]")
+        if config.controls_file is None and config.tone_controls_file is None:
+            raise SystemExit("--controls needs a file: controls or tone_controls in [judge]")
         mistakes = find_mistakes(config, load_documents(config))
         if mistakes:
             raise SystemExit("Correct these mistakes first:\n  " + "\n  ".join(mistakes))
-        controls = read_jsonl(config.controls_file)
+        controls = read_jsonl(config.controls_file) if config.controls_file else []
+        if tone_rules and config.tone_controls_file:
+            tone_controls = [
+                {**control, "tone": control.get("tone") or config.tone}
+                for control in read_jsonl(config.tone_controls_file)
+            ]
     return judge_runs(
-        Judge(model, rules, load_prices(model, config.prices)),
+        Judge(model, rules, load_prices(model, config.prices), tone_rules),
         config.results,
         run_dirs,
         controls,
+        tone_controls,
         all_cases(config),
         config.judge_usd if args.max_cost is None else args.max_cost,
         make_client,

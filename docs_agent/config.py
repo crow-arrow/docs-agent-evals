@@ -1,7 +1,7 @@
 """Reads docs-agent.toml. Every path in it is relative to the file itself."""
 
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -14,15 +14,22 @@ CONFIG_NAME = "docs-agent.toml"
 PACKAGE_DIR = Path(__file__).resolve().parent
 RULES_FILE = PACKAGE_DIR / "rules.md"
 JUDGE_FILE = PACKAGE_DIR / "judge.md"
+TONE_JUDGE_FILE = PACKAGE_DIR / "tone.md"
+
+DEFAULT_TONE = (
+    "Clear, friendly and calm, like a helpful colleague who knows the subject well. Plain, "
+    "everyday words and no marketing. Never blames or lectures the reader. When the documents do "
+    "not have the answer, says so openly and without a long apology."
+)
 
 KEYS = {
     "documents": {"folder", "include", "exclude"},
     "agent": {
         *("subject", "audience", "model", "mode", "effort", "max_words"),
-        *("extra_rules", "rules_file"),
+        *("tone", "extra_rules", "rules_file"),
     },
     "questions": None,
-    "judge": {"model", "rules_file", "controls"},
+    "judge": {"model", "rules_file", "controls", "check_tone", "tone_rules_file", "tone_controls"},
     "limits": {"run_usd", "judge_usd"},
     "results": {"folder"},
     "prices": None,
@@ -40,12 +47,16 @@ class Config:
     mode: str = FULL
     effort: str = "medium"
     max_words: int = 80
+    tone: str = DEFAULT_TONE
     extra_rules: tuple[str, ...] = ()
     rules_file: Path = RULES_FILE
     question_sets: dict[str, Path] = field(default_factory=dict)
     judge_model: str = "claude-sonnet-5-6"
     judge_rules_file: Path = JUDGE_FILE
     controls_file: Path | None = None
+    check_tone: bool = True
+    tone_rules_file: Path = TONE_JUDGE_FILE
+    tone_controls_file: Path | None = None
     run_usd: float = 2.0
     judge_usd: float = 2.0
     results: Path = Path("results")
@@ -73,20 +84,30 @@ def load_config(path: Path) -> Config:
         "exclude": _strings(path, documents, "exclude"),
         "subject": agent["subject"],
         "extra_rules": _strings(path, agent, "extra_rules"),
+        "tone": _tone(path, agent),
         **{key: agent.get(key) for key in ("audience", "model", "mode", "effort", "max_words")},
         "rules_file": _file(root, agent.get("rules_file")),
         "question_sets": {name: root / file for name, file in data.get("questions", {}).items()},
         "judge_model": judge.get("model"),
         "judge_rules_file": _file(root, judge.get("rules_file")),
         "controls_file": _file(root, judge.get("controls")),
+        "check_tone": judge.get("check_tone"),
+        "tone_rules_file": _file(root, judge.get("tone_rules_file")),
+        "tone_controls_file": _file(root, judge.get("tone_controls")),
         "run_usd": limits.get("run_usd"),
         "judge_usd": limits.get("judge_usd"),
         "results": root / data.get("results", {}).get("folder", "results"),
         "prices": data.get("prices"),
     }
     config = Config(**{key: value for key, value in values.items() if value is not None})
+    if "{tone}" not in config.rules_file.read_text(encoding="utf-8"):
+        if agent.get("tone"):
+            raise SystemExit(f"{config.rules_file}: needs {{tone}} where the tone belongs")
+        config = replace(config, tone="")
     if config.mode not in MODES:
         raise SystemExit(f"{path}: mode must be one of {', '.join(MODES)}")
+    if not isinstance(config.check_tone, bool):
+        raise SystemExit(f"{path}: check_tone must be true or false")
     if config.effort not in EFFORTS:
         raise SystemExit(f"{path}: effort must be one of {', '.join(EFFORTS)}")
     return config
@@ -130,6 +151,15 @@ def _strings(path: Path, table: dict, key: str) -> tuple[str, ...] | None:
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise SystemExit(f"{path}: {key} must be a list of strings")
     return tuple(value)
+
+
+def _tone(path: Path, agent: dict) -> str | None:
+    tone = agent.get("tone")
+    if tone is None:
+        return None
+    if not isinstance(tone, str):
+        raise SystemExit(f"{path}: tone must be a text. An empty one switches it off")
+    return " ".join(tone.split())
 
 
 def _file(root: Path, name: str | None) -> Path | None:

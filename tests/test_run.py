@@ -8,13 +8,14 @@ import pytest
 from docs_agent.agent import Agent
 from docs_agent.cli import main
 from docs_agent.compare import HEADER, table_row
-from docs_agent.config import SEARCH
+from docs_agent.config import DEFAULT_TONE, SEARCH
 from docs_agent.cost import load_prices
 from docs_agent.grade import grade, grade_tool_calls, is_in_language, right_length
 from docs_agent.mark import mark_run, newest_run
 from docs_agent.questions import read_jsonl
 from docs_agent.run import highest_cost, run
 from docs_agent.summary import format_summary, refresh_summary
+from docs_agent.tone import tone_of
 from tests.helpers import FakeClient, reply, tool_reply
 from tests.test_config import EXAMPLE
 
@@ -177,7 +178,8 @@ def test_one_command_runs_every_model_and_mode(example, capsys):
     assert {request["model"] for request in client.requests} == {models[1], models[3]}
     assert main(["compare", "--config", str(example)]) == 0
     assert capsys.readouterr().out.count("followup  claude-") == 4
-    assert newest_run(example.parent / "results") is not None
+    newest = newest_run(example.parent / "results")
+    assert tone_of(newest) == DEFAULT_TONE
 
 
 def test_the_dry_run_calls_nothing_and_names_a_low_limit(example, capsys):

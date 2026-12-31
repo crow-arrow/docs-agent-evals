@@ -50,6 +50,16 @@ class AgentResult:
     trace: Trace
 
 
+TONE_RULES = """
+Tone:
+
+- {tone}
+- The tone is only about how you say something. It never changes a fact, a limit, a command or a \
+setting, and it never adds a promise.
+- `short_answer` has no tone. It stays plain.
+"""
+
+
 class UnusableResponse(Exception):
     """There is no complete answer, but tokens were used, and they are billed all the same."""
 
@@ -64,6 +74,7 @@ def build_rules(config: Config) -> str:
         "subject": config.subject,
         "audience": config.audience,
         "max_words": str(config.max_words),
+        "tone": TONE_RULES.replace("{tone}", config.tone) if config.tone else "",
         "extra_rules": f"\nMore rules:\n\n{extra}" if extra else "",
     }
     rules = config.rules_file.read_text(encoding="utf-8").strip()

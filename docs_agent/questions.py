@@ -78,6 +78,17 @@ def find_mistakes(config: Config, documents: dict[str, str]) -> list[str]:
                 mistakes.append(f"{where}: needs control, question_id, answer and correct")
             elif cases.get(control["question_id"], {}).get("type") != FREE_TEXT:
                 mistakes.append(f"{where}: {control['question_id']} is not a free_text question")
+    return mistakes + _tone_control_mistakes(config)
+
+
+def _tone_control_mistakes(config: Config) -> list[str]:
+    mistakes = []
+    for control in read_jsonl(config.tone_controls_file) if config.tone_controls_file else []:
+        where = f"tone controls, {control.get('control', 'without a name')}"
+        if not {"control", "question", "answer", "fits"} <= control.keys():
+            mistakes.append(f"{where}: needs control, question, answer and fits")
+        elif not (control.get("tone") or config.tone):
+            mistakes.append(f"{where}: needs a tone, because [agent] has none")
     return mistakes
 
 

@@ -5,12 +5,13 @@ from pathlib import Path
 import pytest
 
 from docs_agent.cli import main
-from docs_agent.config import load_config, load_documents
+from docs_agent.config import DEFAULT_TONE, PACKAGE_DIR, load_config, load_documents
 from docs_agent.cost import Usage, cost_usd, load_prices
 from docs_agent.grade import grade
 from docs_agent.questions import all_cases, find_mistakes
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "lanternfish"
+TEMPLATE = PACKAGE_DIR / "template" / "docs-agent.toml"
 MINIMAL = '[documents]\nfolder = "docs"\n[agent]\nsubject = "X"\n'
 
 
@@ -41,12 +42,34 @@ def test_the_example_has_no_mistakes():
         (MINIMAL + 'effort = "huge"\n', "effort must be"),
         (MINIMAL + 'extra_rules = "one"\n', "list of strings"),
         (MINIMAL + 'rules_file = "none.md"\n', "No file"),
+        (MINIMAL + "tone = 3\n", "tone must be a text"),
+        (MINIMAL + '[judge]\ncheck_tone = "yes"\n', "true or false"),
         ("[documents\n", "docs-agent.toml"),
     ],
 )
 def test_a_mistake_in_the_config_is_explained(tmp_path, config, message):
     with pytest.raises(SystemExit, match=message):
         load_config(project(tmp_path, config))
+
+
+def test_the_tone_has_a_default_and_can_be_changed_or_switched_off(tmp_path):
+    file = tmp_path / "docs-agent.toml"
+    for text, expected in (("", DEFAULT_TONE), ('tone = ""\n', ""), ('tone = "Dry."\n', "Dry.")):
+        file.write_text(MINIMAL + text)
+        assert load_config(file).tone == expected
+    assert load_config(EXAMPLE / "docs-agent.toml").tone == DEFAULT_TONE
+    template = TEMPLATE.read_text()
+    assert " ".join(DEFAULT_TONE.split()) in " ".join(template.split())
+
+
+def test_own_rules_need_a_place_for_the_tone(tmp_path):
+    (tmp_path / "own.md").write_text("Answer.")
+    file = tmp_path / "docs-agent.toml"
+    file.write_text(MINIMAL + 'rules_file = "own.md"\n')
+    assert load_config(file).tone == ""
+    file.write_text(MINIMAL + 'rules_file = "own.md"\ntone = "Dry."\n')
+    with pytest.raises(SystemExit, match="needs {tone}"):
+        load_config(file)
 
 
 def test_documents_are_found_and_excluded(tmp_path):
