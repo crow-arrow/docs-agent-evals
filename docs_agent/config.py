@@ -1,16 +1,30 @@
-"""Reads docs-agent.toml. Every path in it is relative to the file itself."""
+"""Reads docs-agent.toml. Every path in it is relative to the file itself.
 
+What a hub changes is in the folder .docs-agent next to it: the uploaded documents, and
+the address of a website, which replaces the one in the file.
+"""
+
+import json
 import tomllib
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatch
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from docs_agent.website import Website, load_copy
 
 FULL = "full"
 SEARCH = "search"
 MODES = (FULL, SEARCH)
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
+CHARACTERS_PER_TOKEN = 4
+FULL_MODE_TOKENS = 100_000
+
 CONFIG_NAME = "docs-agent.toml"
+STATE_FOLDER = ".docs-agent"
+UPLOADS = "uploads"
+CHOICES_NAME = "choices.json"
 PACKAGE_DIR = Path(__file__).resolve().parent
 RULES_FILE = PACKAGE_DIR / "rules.md"
 JUDGE_FILE = PACKAGE_DIR / "judge.md"
@@ -23,7 +37,10 @@ DEFAULT_TONE = (
 )
 
 KEYS = {
-    "documents": {"folder", "include", "exclude"},
+    "documents": {
+        *("folder", "include", "exclude"),
+        *("website", "max_pages", "refresh_hours", "internal_network"),
+    },
     "agent": {
         *("subject", "audience", "model", "mode", "effort", "max_words"),
         *("tone", "extra_rules", "rules_file"),
@@ -33,16 +50,19 @@ KEYS = {
     "limits": {"run_usd", "judge_usd"},
     "results": {"folder"},
     "prices": None,
+    "chat": None,
 }
 
 
 @dataclass(frozen=True)
 class Config:
-    folder: Path
+    folder: Path | None
     subject: str
     audience: str = "people who use it"
     include: tuple[str, ...] = ("**/*.md", "**/*.mdx", "**/*.txt")
     exclude: tuple[str, ...] = ()
+    website: Website | None = None
+    refresh_hours: float = 24
     model: str = "claude-haiku-5-5"
     mode: str = FULL
     effort: str = "medium"
@@ -61,6 +81,8 @@ class Config:
     judge_usd: float = 2.0
     results: Path = Path("results")
     prices: dict = field(default_factory=dict)
+    state: Path = Path(STATE_FOLDER)
+    chat: dict = field(default_factory=dict)
 
 
 def load_config(path: Path) -> Config:
@@ -74,12 +96,15 @@ def load_config(path: Path) -> Config:
 
     root = path.resolve().parent
     documents, agent, judge = (data.get(name, {}) for name in ("documents", "agent", "judge"))
-    for table, key in (("documents", "folder"), ("agent", "subject")):
-        if not data.get(table, {}).get(key):
-            raise SystemExit(f"{path}: [{table}] needs {key}")
+    if not (documents.get("folder") or documents.get("website") or "chat" in data):
+        raise SystemExit(f"{path}: [documents] needs folder or website")
+    if not agent.get("subject"):
+        raise SystemExit(f"{path}: [agent] needs subject")
     limits = data.get("limits", {})
     values = {
-        "folder": root / documents["folder"],
+        "state": root / STATE_FOLDER,
+        "website": _website(path, root / STATE_FOLDER, documents),
+        "refresh_hours": documents.get("refresh_hours"),
         "include": _strings(path, documents, "include"),
         "exclude": _strings(path, documents, "exclude"),
         "subject": agent["subject"],
@@ -98,8 +123,10 @@ def load_config(path: Path) -> Config:
         "judge_usd": limits.get("judge_usd"),
         "results": root / data.get("results", {}).get("folder", "results"),
         "prices": data.get("prices"),
+        "chat": data.get("chat"),
     }
-    config = Config(**{key: value for key, value in values.items() if value is not None})
+    folder = root / documents["folder"] if documents.get("folder") else None
+    config = Config(folder, **{key: value for key, value in values.items() if value is not None})
     if "{tone}" not in config.rules_file.read_text(encoding="utf-8"):
         if agent.get("tone"):
             raise SystemExit(f"{config.rules_file}: needs {{tone}} where the tone belongs")
@@ -115,14 +142,43 @@ def load_config(path: Path) -> Config:
 
 def load_documents(config: Config) -> dict[str, str]:
     """The text of every document by its path. Hidden folders and node_modules are left out."""
-    if not config.folder.is_dir():
-        raise SystemExit(f"No folder {config.folder}")
-    files = {file for pattern in config.include for file in config.folder.glob(pattern)}
+    documents = _read_folder(config.folder, config) if config.folder else {}
+    uploads = config.state / UPLOADS
+    if uploads.is_dir():
+        found = _read_folder(uploads, config)
+        documents |= {f"{UPLOADS}/{name}": text for name, text in found.items()}
+    if config.website:
+        pages = load_copy(config.website)
+        if not pages:
+            raise SystemExit(f"{config.website.address} is not read yet. Run: docs-agent fetch")
+        documents |= {name: text for name, text in pages.items() if not _excluded(name, config)}
+    if not documents:
+        if not config.folder:
+            raise SystemExit("No documents yet. Set folder or website in [documents]")
+        raise SystemExit(f"No documents in {config.folder} for {', '.join(config.include)}")
+    return documents
+
+
+def save_website_choice(config: Config, address: str) -> None:
+    """Use this address from now on. An empty one means no website."""
+    config.state.mkdir(parents=True, exist_ok=True)
+    file = config.state / CHOICES_NAME
+    file.write_text(json.dumps({"website": address}, indent=1), encoding="utf-8")
+
+
+def _excluded(name: str, config: Config) -> bool:
+    return any(fnmatch(name, rule) for rule in config.exclude)
+
+
+def _read_folder(folder: Path, config: Config) -> dict[str, str]:
+    if not folder.is_dir():
+        raise SystemExit(f"No folder {folder}")
+    files = {file for pattern in config.include for file in folder.glob(pattern)}
     documents = {}
     for file in sorted(files):
-        name = file.relative_to(config.folder).as_posix()
+        name = file.relative_to(folder).as_posix()
         hidden = any(part.startswith(".") or part == "node_modules" for part in name.split("/"))
-        if hidden or not file.is_file() or any(fnmatch(name, rule) for rule in config.exclude):
+        if hidden or not file.is_file() or _excluded(name, config):
             continue
         try:
             text = file.read_text(encoding="utf-8-sig").strip()
@@ -130,9 +186,41 @@ def load_documents(config: Config) -> dict[str, str]:
             raise SystemExit(f"{file} is not UTF-8 text. Convert it or exclude it.") from None
         if text:
             documents[name] = text
-    if not documents:
-        raise SystemExit(f"No documents in {config.folder} for {', '.join(config.include)}")
     return documents
+
+
+def _website(path: Path, state: Path, documents: dict) -> Website | None:
+    refresh = documents.get("refresh_hours", 0)
+    if isinstance(refresh, bool) or not isinstance(refresh, int | float) or refresh < 0:
+        raise SystemExit(f"{path}: refresh_hours must be a number, 0 switches it off")
+    address = documents.get("website")
+    if (state / CHOICES_NAME).is_file():
+        address = json.loads((state / CHOICES_NAME).read_text(encoding="utf-8"))["website"]
+    if not address:
+        return None
+    max_pages = documents.get("max_pages", Website.max_pages)
+    if type(max_pages) is not int or max_pages < 1:
+        raise SystemExit(f"{path}: max_pages must be a number from 1")
+    internal_network = documents.get("internal_network", False)
+    if not isinstance(internal_network, bool):
+        raise SystemExit(f"{path}: internal_network must be true or false")
+    try:
+        return Website(check_address(address), state / "website", max_pages, internal_network)
+    except ValueError as error:
+        raise SystemExit(f"{path}: website {error}") from None
+
+
+def check_address(address) -> str:
+    """Return the address if it can be a website, otherwise raise ValueError with the reason."""
+    if not isinstance(address, str):
+        raise ValueError("must be a text")
+    address = address.strip()
+    parts = urlsplit(address)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("must start with https:// or http://")
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise ValueError("must have no password, ? or #")
+    return address
 
 
 def _refuse_unknown_keys(path: Path, data: dict) -> None:

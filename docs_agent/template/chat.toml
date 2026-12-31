@@ -1,0 +1,12 @@
+[documents]
+
+[agent]
+subject = "the product that this documentation describes"
+audience = "people who use it"
+model = "claude-haiku-5-5"
+
+[chat]
+sites = []
+accent = "#2563eb"
+visitor_questions = 30
+day_questions = 200

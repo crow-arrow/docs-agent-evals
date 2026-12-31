@@ -1,7 +1,8 @@
-"""The command line: docs-agent init, check, ask, run, mark, judge and compare."""
+"""The command line: docs-agent init, fetch, check, ask, run, mark, judge, compare and serve."""
 
 import argparse
 import json
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,8 +12,11 @@ import anthropic
 from docs_agent.agent import Agent, UnusableResponse, build_rules
 from docs_agent.compare import compare
 from docs_agent.config import (
+    CHARACTERS_PER_TOKEN,
     CONFIG_NAME,
     EFFORTS,
+    FULL,
+    FULL_MODE_TOKENS,
     MODES,
     PACKAGE_DIR,
     Config,
@@ -25,9 +29,10 @@ from docs_agent.mark import mark, newest_run
 from docs_agent.questions import all_cases, find_mistakes, load_set, read_jsonl
 from docs_agent.run import highest_cost, run
 from docs_agent.summary import format_summary
+from docs_agent.website import WebsiteError, fetch_website, page_links, read_index
 
 KEPT_TURNS = 4
-CHARACTERS_PER_TOKEN = 4
+CONFIG_VARIABLE = "DOCS_AGENT_CONFIG"
 NO_KEY = "No access to the Claude API. Run: ant auth login, or set ANTHROPIC_API_KEY."
 
 
@@ -54,7 +59,44 @@ def init(args: argparse.Namespace) -> int:
 
 def make_agent(config: Config, documents: dict[str, str], client, model: str, mode: str, args):
     effort = args.effort or config.effort
-    return Agent(client, documents, build_rules(config), model, mode, effort, args.cache)
+    rules = build_rules(config)
+    with_sources = config.website is not None
+    return Agent(client, documents, rules, model, mode, effort, args.cache, with_sources)
+
+
+def fetch(args: argparse.Namespace) -> int:
+    website = load_config(args.config).website
+    if website is None:
+        raise SystemExit("No website in [documents]")
+    print(f"Reading {website.address}")
+    try:
+        report = fetch_website(website, lambda count, address: print(f"  {count} {address}"))
+    except WebsiteError as error:
+        raise SystemExit(f"Nothing changed. {error}") from None
+    print(f"{report.pages} pages saved in {website.copy}")
+    if report.failed:
+        print("Not read:\n  " + "\n  ".join(report.failed), file=sys.stderr)
+    if report.kept:
+        print(f"{len(report.kept)} of them keep their text from before.", file=sys.stderr)
+    if report.is_cut_off:
+        print(f"Stopped at max_pages = {website.max_pages}. There are more.", file=sys.stderr)
+    return 0
+
+
+def serve(args: argparse.Namespace) -> int:
+    if args.create and not args.config.exists():
+        template = PACKAGE_DIR / "template" / "chat.toml"
+        text = os.environ.get(CONFIG_VARIABLE) or template.read_text(encoding="utf-8")
+        args.config.write_text(text, encoding="utf-8")
+        print(f"Created {args.config}")
+    try:
+        import uvicorn
+
+        from docs_agent.chat.app import create_app
+    except ImportError:
+        raise SystemExit('The chat needs more packages: install "docs-agent-evals[chat]"') from None
+    uvicorn.run(create_app(args.config), host=args.host, port=args.port)
+    return 0
 
 
 def check(args: argparse.Namespace) -> int:
@@ -62,6 +104,10 @@ def check(args: argparse.Namespace) -> int:
     documents = load_documents(config)
     characters = sum(len(text) for text in documents.values())
     print(f"{len(documents)} documents, about {characters // CHARACTERS_PER_TOKEN:,} tokens")
+    if config.mode == FULL and characters // CHARACTERS_PER_TOKEN > FULL_MODE_TOKENS:
+        print('That is a lot for mode = "full". Compare it with mode = "search".')
+    if config.website:
+        print(f"{config.website.address} was read at {read_index(config.website)['fetched_at']}")
     for name in documents:
         print(f"  {name}")
     for name, file in config.question_sets.items():
@@ -81,8 +127,9 @@ def ask(args: argparse.Namespace, make_client) -> int:
     limit = config.run_usd if args.max_cost is None else args.max_cost
     documents = load_documents(config)
     agent = make_agent(config, documents, make_client(), model, args.mode or config.mode, args)
+    links = page_links(config.website)
     if args.question:
-        return 0 if answer(agent, args.question, [], prices, limit) else 1
+        return 0 if answer(agent, args.question, [], prices, limit, links) else 1
     print("Ask a question. An empty line ends the conversation.")
     history: list[dict] = []
     while True:
@@ -93,12 +140,14 @@ def ask(args: argparse.Namespace, make_client) -> int:
             return 0
         if not question:
             return 0
-        text = answer(agent, question, history[-KEPT_TURNS:], prices, limit)
+        text = answer(agent, question, history[-KEPT_TURNS:], prices, limit, links)
         if text:
             history.append({"question": question, "answer": text})
 
 
-def answer(agent: Agent, question: str, history: list[dict], prices: dict, limit: float) -> str:
+def answer(
+    agent: Agent, question: str, history: list[dict], prices: dict, limit: float, links: dict
+) -> str:
     """Print one answer with its cost. Without an answer, print the reason and return nothing."""
     highest = total_usd(agent.worst_case(question, history), prices)
     if highest > limit:
@@ -113,6 +162,8 @@ def answer(agent: Agent, question: str, history: list[dict], prices: dict, limit
         print(f"No answer. {type(error).__name__}: {error}", file=sys.stderr)
         return ""
     print(result.answer)
+    for name in result.sources:
+        print(links[name]["url"] if name in links else name)
     cost = total_usd(result.trace.requests, prices)
     print(f"\n[{result.trace.seconds:.1f} s, ${cost:.4f}]", file=sys.stderr)
     return result.answer
@@ -240,6 +291,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     added = command("init", "create docs-agent.toml and questions.jsonl")
     added.add_argument("--docs", required=True, help="the folder with your documents")
     command("check", "list the documents and find mistakes in the questions, free of charge")
+    command("fetch", "read the website in [documents] again and replace the local copy")
     added = command("ask", "answer one question, or have a conversation")
     added.add_argument("question", nargs="?")
     agent_options(added)
@@ -257,6 +309,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     added.add_argument("--max-cost", type=float, help="US dollars, instead of [limits]")
     added.add_argument("--dry-run", action="store_true", help="show the cost limit, send nothing")
     command("compare", "show all runs side by side")
+    added = command("serve", "start the chat as a web service")
+    added.add_argument("--create", action="store_true", help="create the config if there is none")
+    added.add_argument("--host", default="127.0.0.1", help="default: 127.0.0.1, only this computer")
+    port = os.environ.get("PORT", "8000")
+    added.add_argument("--port", type=int, default=port, help="default: PORT, or 8000")
     return parser.parse_args(argv)
 
 
@@ -272,6 +329,10 @@ def main(argv: list[str] | None = None, client=None, poll_seconds: float = 15) -
                 return init(args)
             case "check":
                 return check(args)
+            case "fetch":
+                return fetch(args)
+            case "serve":
+                return serve(args)
             case "ask":
                 return ask(args, make_client)
             case "run":

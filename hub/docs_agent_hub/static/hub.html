@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>docs-agent hub</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="static/theme.css">
+  <link rel="stylesheet" href="static/hub.css">
+  <script type="module" src="static/hub.js"></script>
+</head>
+<body>
+  <form id="login" class="login" hidden>
+    <h1 data-text="title"></h1>
+    <label><span data-text="password"></span><input type="password" id="password" autocomplete="current-password" required></label>
+    <button type="submit" class="main" data-text="signIn"></button>
+    <p class="problem" id="login-problem" role="alert"></p>
+  </form>
+  <main id="home" hidden>
+    <header>
+      <h1 data-text="title"></h1>
+      <button type="button" class="logout" data-text="signOut"></button>
+    </header>
+    <p class="problem" id="home-problem" role="alert"></p>
+    <section>
+      <ul id="agents"></ul>
+      <p id="no-agents" class="hint" data-text="noAgents" hidden></p>
+    </section>
+    <section id="created" class="created" hidden>
+      <p id="created-text" role="status"></p>
+      <p class="hint" data-text="withDocker"></p>
+      <div class="code"><code id="variable"></code><button type="button" data-text="copy"></button></div>
+      <p class="hint" data-text="withCommand"></p>
+      <div class="code"><code id="command"></code><button type="button" data-text="copy"></button></div>
+      <button type="button" id="done" data-text="done"></button>
+    </section>
+    <section>
+      <h2 data-text="add"></h2>
+      <form id="add" class="fields">
+        <label><span data-text="name"></span><input name="name" maxlength="80" data-placeholder="namePlaceholder" required></label>
+        <label><span data-text="agentAddress"></span><input name="address" type="url" placeholder="https://chat.example.com" required></label>
+        <details>
+          <summary data-text="more"></summary>
+          <label><span data-text="chatAddress"></span><input name="chat" type="url" placeholder="https://chat.example.com"></label>
+          <label><span data-text="token"></span><input name="token" type="password" autocomplete="off" minlength="32"></label>
+        </details>
+        <button type="submit" class="main" data-text="addButton"></button>
+      </form>
+    </section>
+  </main>
+  <main id="agent" hidden>
+    <header>
+      <a href="#" class="back" data-text="back"></a>
+      <h1 id="agent-name"></h1>
+      <p id="usage"></p>
+      <a id="chat" target="_blank" rel="noopener" data-text="openChat"></a>
+      <button type="button" class="logout" data-text="signOut"></button>
+    </header>
+    <p class="problem" id="problem" role="alert"></p>
+    <div id="content" class="content" hidden>
+    <section>
+      <h2 data-text="website"></h2>
+      <p class="hint" data-text="websiteHint"></p>
+      <form id="website" class="row">
+        <input type="url" id="address" placeholder="https://docs.example.com/" data-label="website">
+        <button type="submit" class="main" data-text="save"></button>
+        <button type="button" id="refresh" data-text="refresh"></button>
+      </form>
+      <p id="website-state" role="status"></p>
+      <details id="failed" hidden><summary></summary><ul></ul></details>
+    </section>
+    <section>
+      <h2 data-text="files"></h2>
+      <label class="drop" id="drop"><input type="file" id="file" multiple><strong data-text="choose"></strong><span data-text="formats"></span></label>
+    </section>
+    <section>
+      <h2><span data-text="documents"></span> <span id="count"></span></h2>
+      <input type="search" id="search" data-placeholder="search" data-label="search">
+      <ul id="documents"></ul>
+      <p id="empty" class="hint" data-text="none" hidden></p>
+    </section>
+      <section>
+        <h2 data-text="embed"></h2>
+        <p class="hint" data-text="embedHint"></p>
+        <div class="code"><code id="script"></code><button type="button" data-text="copy"></button></div>
+      </section>
+    </div>
+    <button type="button" id="remove-agent" data-text="removeAgent"></button>
+  </main>
+  <template id="document"><li><span class="name"></span><span class="source"></span><span class="words"></span><button type="button" data-text="remove"></button></li></template>
+</body>
+</html>

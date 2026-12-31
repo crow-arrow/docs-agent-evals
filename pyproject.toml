@@ -2,26 +2,66 @@
 name = "docs-agent-evals"
 version = "0.1.0"
 description = "Answers questions from your documentation, and measures how often the answers are right"
-readme = "README.md"
+dynamic = ["readme"]
 requires-python = ">=3.11"
 license = "MIT"
-dependencies = ["anthropic>=2.25,<3"]
+keywords = ["documentation", "chatbot", "claude", "evals", "widget"]
+dependencies = [
+    "anthropic>=2.25,<3",
+    "beautifulsoup4>=4.12,<5",
+    "httpx2>=2.18,<3",
+    "markdownify>=1,<2",
+]
+
+[project.urls]
+Repository = "https://github.com/crow-arrow/docs-agent-evals"
 
 [project.scripts]
 docs-agent = "docs_agent.cli:main"
+docs-agent-evals = "docs_agent.cli:main"
+
+[project.optional-dependencies]
+chat = [
+    "altcha>=2.6,<3",
+    "fastapi>=0.170,<1",
+    "mammoth>=1.8,<2",
+    "psycopg[binary]>=3.3,<4",
+    "pypdf>=5,<7",
+    "python-multipart>=0.0.20,<1",
+    "uvicorn>=0.58,<1",
+]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.12"]
+dev = ["docs-agent-evals[chat]", "docs-agent-hub", "pytest>=8", "ruff>=0.12"]
+
+[tool.uv.workspace]
+members = ["hub"]
+
+[tool.uv.sources]
+docs-agent-evals = { workspace = true }
+docs-agent-hub = { workspace = true }
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-fancy-pypi-readme"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["docs_agent"]
 
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+fragments = [{ path = "README.md" }]
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '!\[(.*?)\]\((?!https?://)(.*?)\)'
+replacement = '![\1](https://raw.githubusercontent.com/crow-arrow/docs-agent-evals/main/\2)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(?<!!)\[([^\]]*?)\]\((?!https?://|#)(.*?)\)'
+replacement = '[\1](https://github.com/crow-arrow/docs-agent-evals/blob/main/\2)'
+
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "hub/tests"]
 pythonpath = ["."]
 
 [tool.ruff]

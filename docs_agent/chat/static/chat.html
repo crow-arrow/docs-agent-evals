@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chat</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="static/theme.css">
+  <link rel="stylesheet" href="static/chat.css">
+  <script type="application/json" id="settings">{settings}</script>
+  <script type="module" src="static/chat.js"></script>
+</head>
+<body>
+  <aside class="history" id="history" data-label="history" hidden>
+    <label class="search"><input type="search" id="search" autocomplete="off" data-placeholder="search" data-label="search"><svg><use href="static/icons.svg#search"/></svg></label>
+    <div class="list" id="list"></div>
+    <button type="button" class="new" data-new><svg><use href="static/icons.svg#plus"/></svg><span data-text="newChat"></span></button>
+  </aside>
+  <main>
+    <header>
+      <button type="button" class="icon" id="side" aria-controls="history" data-label="history"><svg><use href="static/icons.svg#panel-left"/></svg></button>
+      <button type="button" class="title" id="title" aria-controls="history" aria-expanded="false"><span></span><svg><use href="static/icons.svg#chevron-down"/></svg></button>
+      <button type="button" class="icon" data-new data-label="newChat"><svg><use href="static/icons.svg#plus"/></svg></button>
+      <button type="button" class="icon" id="size" hidden><svg><use href="static/icons.svg#maximize-2"/></svg></button>
+      <button type="button" class="icon" id="close" data-label="close" hidden><svg><use href="static/icons.svg#x"/></svg></button>
+    </header>
+    <div class="canvas" id="canvas">
+      <div class="scroll" id="scroll">
+        <div class="start" id="start">
+          <span class="orb" id="orb" aria-hidden="true"></span>
+          <h1 data-text="greeting"></h1>
+          <ul class="cards" id="cards"></ul>
+        </div>
+      </div>
+    </div>
+    <form id="form">
+      <div class="box">
+        <textarea id="input" rows="1" maxlength="500" enterkeyhint="send" data-placeholder="placeholder" data-label="placeholder"></textarea>
+        <button type="submit" id="send" data-label="send" disabled><svg><use href="static/icons.svg#arrow-up"/></svg></button>
+      </div>
+      <p class="note"><span data-text="note"></span> <a id="privacy" target="_blank" rel="noopener" data-text="privacy" hidden></a></p>
+    </form>
+  </main>
+  <template id="item"><li class="item"><button type="button" class="item-open"><span></span><time></time></button><button type="button" class="item-remove" data-label="remove"><svg><use href="static/icons.svg#trash-2"/></svg></button></li></template>
+  <template id="card"><li><button type="button" class="card"><b></b><small></small></button></li></template>
+  <template id="thinking"><p class="thinking"><span class="loader" aria-hidden="true"><i></i><i></i><i></i></span><span></span></p></template>
+</body>
+</html>

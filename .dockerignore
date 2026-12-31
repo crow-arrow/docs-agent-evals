@@ -1,0 +1,9 @@
+.git
+.venv
+.env
+examples
+**/tests
+**/.docs-agent
+**/results
+**/*.sqlite*
+data
