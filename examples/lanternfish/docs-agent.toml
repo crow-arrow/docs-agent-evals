@@ -1,0 +1,22 @@
+[documents]
+folder = "docs"
+
+[agent]
+subject = "Lanternfish, a small status page server"
+audience = "administrators who run it"
+model = "claude-haiku-5-5"
+mode = "full"
+max_words = 80
+extra_rules = ["When an answer contains a command, put it in a code block."]
+
+[questions]
+main = "questions.jsonl"
+followup = "followup.jsonl"
+
+[judge]
+model = "claude-sonnet-5-6"
+controls = "judge-controls.jsonl"
+
+[limits]
+run_usd = 2.0
+judge_usd = 1.0

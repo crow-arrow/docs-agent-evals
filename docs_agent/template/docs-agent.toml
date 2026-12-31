@@ -1,0 +1,23 @@
+[documents]
+folder = "{folder}"
+include = ["**/*.md", "**/*.mdx", "**/*.txt"]
+exclude = []
+
+[agent]
+subject = "the product that this documentation describes"
+audience = "people who use it"
+model = "claude-haiku-5-5"
+mode = "full"
+effort = "medium"
+max_words = 80
+extra_rules = []
+
+[questions]
+main = "questions.jsonl"
+
+[judge]
+model = "claude-sonnet-5-6"
+
+[limits]
+run_usd = 2.0
+judge_usd = 2.0
