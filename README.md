@@ -29,6 +29,24 @@ uv run docs-agent run
 Lanternfish is a made-up product with five short documents and 18 questions. Without a question,
 `docs-agent ask` starts a conversation.
 
+### Results of the example
+
+One run on 2026-12-31 with Claude Haiku 5.5 in the mode `full`, marked by Claude Sonnet 5.6:
+
+| Measure | Result |
+|---|---|
+| Correct answers | 14 of 14 |
+| Answers in the right tone | 14 of 14 |
+| Made-up answers | 0 of 3 questions that the documents cannot answer |
+| Answers longer than the 80 words of `max_words` | 2 of 14 |
+| Median time of an answer | 1.2 s, slowest 4.4 s |
+| Cost | $0.003 for the 14 answers, $0.058 for the judge with its prepared answers |
+| Prepared answers that the judge marked right | 10 of 10 for the facts, 11 of 11 for the tone |
+
+An earlier run without the tone setting had 13 of 14. One question more or less can be chance, so this
+does not show that the tone made the answers better. With 14 easy questions, the table only shows that
+the example works. It says little about your documentation.
+
 ## Use your own documentation
 
 ```bash
