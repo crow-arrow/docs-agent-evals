@@ -1,35 +1,61 @@
-"""Turns uploaded files into Markdown documents."""
+"""Saves uploaded files as Markdown documents."""
 
-import io
+import json
 import re
+import subprocess
+import sys
+import threading
 from pathlib import Path
 
-from docs_agent.config import UPLOADS, Config
-from docs_agent.website import read_html
+from docs_agent.chat.convert import READERS
+from docs_agent.config import UPLOADS, Config, UploadLimits
 
-MAX_FILE_BYTES = 20_000_000
 MAX_NAME = 80
-MAX_UNPACKED_BYTES = 200_000_000
+
+_one_at_a_time = threading.Lock()
 
 
 class UploadError(Exception):
-    """The file cannot be used. The text is one of the short names that the panel knows."""
+    """The file cannot be used. The text is one of the short names that the hub knows."""
 
 
-def save_upload(config: Config, file_name: str, content: bytes) -> str:
-    """Save one file as a document. A file with the same name is replaced."""
-    path = Path(file_name.replace("\\", "/"))
-    read = READERS.get(path.suffix.lower())
-    if read is None:
+def convert(file_name: str, content: bytes, limits: UploadLimits) -> str:
+    """The text of one file. The work is done by a separate process, one file after the other."""
+    suffix = _path(file_name).suffix.lower()
+    if suffix not in READERS:
         raise UploadError("type")
-    if len(content) > MAX_FILE_BYTES:
+    if len(content) > limits.max_file_bytes:
         raise UploadError("size")
+    numbers = (
+        limits.max_pages,
+        limits.max_characters,
+        limits.max_seconds,
+        limits.max_memory_mb * 1_000_000,
+    )
+    command = [sys.executable, "-I", "-m", "docs_agent.chat.convert", suffix, *map(str, numbers)]
     try:
-        text = read(content).strip()
-    except Exception as error:
-        raise UploadError("unreadable") from error
-    if not text:
-        raise UploadError("empty")
+        with _one_at_a_time:
+            done = subprocess.run(
+                command,
+                input=content,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=limits.max_seconds,
+                env={},
+            )
+        result = json.loads(done.stdout)
+    except subprocess.TimeoutExpired:
+        raise UploadError("slow") from None
+    except ValueError:
+        raise UploadError("unreadable") from None
+    if "error" in result:
+        raise UploadError(result["error"])
+    return result["text"]
+
+
+def save_upload(config: Config, file_name: str, text: str) -> str:
+    """Save the text of one file as a document. A file with the same name is replaced."""
+    path = _path(file_name)
     folder = config.state / UPLOADS
     folder.mkdir(parents=True, exist_ok=True)
     name = re.sub(r"[^\w.-]+", "-", path.stem).strip(".-")[:MAX_NAME] or "document"
@@ -49,42 +75,5 @@ def remove_upload(config: Config, name: str) -> bool:
     return True
 
 
-def _read_text(content: bytes) -> str:
-    return content.decode("utf-8-sig")
-
-
-def _read_page(content: bytes) -> str:
-    return read_html("https://upload.invalid/", content)[0].text
-
-
-def _read_pdf(content: bytes) -> str:
-    from pypdf import PdfReader
-
-    pages = [page.extract_text().strip() for page in PdfReader(io.BytesIO(content)).pages]
-    return "\n\n".join(
-        f"## Page {number}\n\n{text}" for number, text in enumerate(pages, 1) if text
-    )
-
-
-def _read_word(content: bytes) -> str:
-    import zipfile
-
-    import mammoth
-
-    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        if sum(item.file_size for item in archive.infolist()) > MAX_UNPACKED_BYTES:
-            raise ValueError("too large when unpacked")
-    without_images = mammoth.images.img_element(lambda image: {"src": ""})
-    page = mammoth.convert_to_html(io.BytesIO(content), convert_image=without_images).value
-    return _read_page(page.encode())
-
-
-READERS = {
-    ".md": _read_text,
-    ".mdx": _read_text,
-    ".txt": _read_text,
-    ".html": _read_page,
-    ".htm": _read_page,
-    ".pdf": _read_pdf,
-    ".docx": _read_word,
-}
+def _path(file_name: str) -> Path:
+    return Path(file_name.replace("\\", "/"))

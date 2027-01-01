@@ -1,13 +1,16 @@
 import io
+import subprocess
+import sys
 import time
 import zipfile
 
 import pytest
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
 
-from docs_agent.chat import library, manage
+from docs_agent.chat import library, manage, uploads
 from docs_agent.chat.app import create_app
-from docs_agent.config import load_config, load_documents
+from docs_agent.config import UploadLimits, load_config, load_documents
 from docs_agent.website import read_index
 from tests.helpers import FakeClient, reply
 from tests.test_chat import ask, environment  # noqa: F401
@@ -229,3 +232,88 @@ def test_a_large_documentation_is_searched(tmp_path, monkeypatch):
     assert web.app.state.library.agent.mode == "full"
     add(web, "b.md", b"# B\n" + b"word " * 50)
     assert web.app.state.library.agent.mode == "search"
+
+
+def test_a_stranger_cannot_send_a_file(tmp_path):
+    def body():
+        yield b"x" * 1000
+        raise AssertionError("the body was read")
+
+    web, _ = start(tmp_path)
+    response = web.post("/manage/files", content=body(), headers={"Authorization": "Bearer x"})
+    assert (response.status_code, response.json()) == (401, {"error": "token"})
+
+
+def test_a_request_is_stopped_when_it_is_too_large(tmp_path):
+    def endless():
+        for _ in range(1000):
+            sent.append(1)
+            yield b"x" * 100_000
+
+    web, _ = start(tmp_path, config=MINIMAL + "[uploads]\nmax_file_mb = 1\n")
+    assert add(web, "a.md", b"x" * 1_000_001).json() == {"error": "size"}
+    for path in ("/ask", "/manage/website", "/manage/files"):
+        for content in (endless(), b"x" * 2_000_000):
+            sent = []
+            form = "multipart/form-data; boundary=x"
+            kind = form if path.endswith("files") else "application/json"
+            method = "PUT" if path.endswith("website") else "POST"
+            response = web.request(method, path, content=content, headers={"Content-Type": kind})
+            assert (response.status_code, response.json()) == (413, {"error": "size"}), path
+
+
+def test_a_file_above_a_limit_is_refused_as_a_whole(tmp_path):
+    limits = "[uploads]\nmax_pages = 2\nmax_characters = 50\n"
+    web, _ = start(tmp_path, config=MINIMAL + limits)
+    assert add(web, "long.md", b"x" * 51).json() == {"error": "length"}
+    assert add(web, "pages.pdf", blank_pages(3)).json() == {"error": "pages"}
+    assert add(web, "pages.pdf", blank_pages(2)).json() == {"error": "empty"}
+    assert names(web) == ["a.md"]
+
+
+def blank_pages(count):
+    writer = PdfWriter()
+    for _ in range(count):
+        writer.add_blank_page(100, 100)
+    content = io.BytesIO()
+    writer.write(content)
+    return content.getvalue()
+
+
+@pytest.mark.parametrize(
+    "work, limits, reason",
+    [
+        ("while True: pass", UploadLimits(max_seconds=1), "slow"),
+        ("import time; time.sleep(60)", UploadLimits(max_seconds=1), "slow"),
+        ("import os; os._exit(11)", UploadLimits(), "unreadable"),
+        pytest.param(
+            "bytearray(700_000_000)",
+            UploadLimits(),
+            "memory",
+            marks=pytest.mark.skipif(sys.platform != "linux", reason="only Linux has this limit"),
+        ),
+    ],
+)
+def test_a_hostile_file_stops_only_its_own_process(monkeypatch, tmp_path, work, limits, reason):
+    """The reader of text files does something else in the separate process."""
+    script = tmp_path / "reader.py"
+    script.write_text(
+        "from docs_agent.chat import convert\n"
+        f"def read(content, max_pages):\n    {work}\n"
+        'convert.READERS[".txt"] = read\nconvert.main()\n'
+    )
+    run = subprocess.run
+
+    def run_script(command, **options):
+        assert options["env"] == {}
+        return run([command[0], "-I", script, *command[4:]], **options)
+
+    monkeypatch.setattr(uploads.subprocess, "run", run_script)
+    with pytest.raises(uploads.UploadError, match=reason):
+        uploads.convert("a.txt", b"x", limits)
+
+
+@pytest.mark.parametrize("value", ["0", "1.5", '"20"', "true"])
+def test_a_wrong_limit_is_explained(tmp_path, value):
+    with pytest.raises(SystemExit, match="max_pages"):
+        start(tmp_path, config=MINIMAL + f"[uploads]\nmax_pages = {value}\n")

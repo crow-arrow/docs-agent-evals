@@ -51,7 +51,27 @@ KEYS = {
     "results": {"folder"},
     "prices": None,
     "chat": None,
+    "uploads": {"max_file_mb", "max_seconds", "max_memory_mb", "max_pages", "max_characters"},
 }
+LARGEST_FILE_MB = 100
+
+
+@dataclass(frozen=True)
+class UploadLimits:
+    """What one uploaded file may be and may need. A file above a limit is refused as a whole.
+
+    The defaults stay below what Vercel and the smallest container of Cloudflare allow.
+    """
+
+    max_file_mb: int = 4
+    max_seconds: int = 120
+    max_memory_mb: int = 150
+    max_pages: int = 300
+    max_characters: int = 2_000_000
+
+    @property
+    def max_file_bytes(self) -> int:
+        return self.max_file_mb * 1_000_000
 
 
 @dataclass(frozen=True)
@@ -83,6 +103,7 @@ class Config:
     prices: dict = field(default_factory=dict)
     state: Path = Path(STATE_FOLDER)
     chat: dict = field(default_factory=dict)
+    uploads: UploadLimits = UploadLimits()
 
 
 def load_config(path: Path) -> Config:
@@ -124,6 +145,7 @@ def load_config(path: Path) -> Config:
         "results": root / data.get("results", {}).get("folder", "results"),
         "prices": data.get("prices"),
         "chat": data.get("chat"),
+        "uploads": _upload_limits(path, data.get("uploads", {})),
     }
     folder = root / documents["folder"] if documents.get("folder") else None
     config = Config(folder, **{key: value for key, value in values.items() if value is not None})
@@ -230,6 +252,16 @@ def _refuse_unknown_keys(path: Path, data: dict) -> None:
         unknown = set(content) - KEYS[table] if KEYS[table] else set()
         if unknown:
             raise SystemExit(f"{path}: unknown setting in [{table}]: {', '.join(sorted(unknown))}")
+
+
+def _upload_limits(path: Path, uploads: dict) -> UploadLimits:
+    for name, value in uploads.items():
+        if type(value) is not int or value < 1:
+            raise SystemExit(f"{path}: {name} in [uploads] must be a whole number from 1")
+    limits = UploadLimits(**uploads)
+    if limits.max_file_mb > LARGEST_FILE_MB:
+        raise SystemExit(f"{path}: max_file_mb can be {LARGEST_FILE_MB} at most")
+    return limits
 
 
 def _strings(path: Path, table: dict, key: str) -> tuple[str, ...] | None:

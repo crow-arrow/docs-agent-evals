@@ -17,6 +17,7 @@ from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException
 
 from docs_agent_hub.agents import FILE_NAME, Agent, AgentError, Agents, call, clean_address
+from docs_agent_hub.guard import FORM_BYTES, SMALL_BYTES, Guard
 from docs_agent_hub.session import COOKIE, SESSION_SECONDS, Session
 
 STATIC = Path(__file__).with_name("static")
@@ -27,7 +28,7 @@ FIRST_CHAT_VARIABLE = "DOCS_AGENT_HUB_CHAT"
 TOKEN_VARIABLE = "DOCS_AGENT_TOKEN"
 SHORTEST_PASSWORD = 12
 SHORTEST_TOKEN = 32
-MAX_FILE_BYTES = 20_000_000
+LARGEST_FILE_BYTES = 100_000_000
 HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -86,7 +87,17 @@ def create_app(folder: Path | str = ".") -> FastAPI:
     def agent_of(agent_id: str) -> Agent:
         return agents.find(agent_id) or refuse(404, "not_found")
 
+    def most_bytes(request: Request) -> int:
+        path = request.scope["path"]
+        if path.startswith("/api/") and path != "/api/login":
+            same_origin(request)
+            signed_in(request)
+            if path.endswith("/files"):
+                return LARGEST_FILE_BYTES + FORM_BYTES
+        return SMALL_BYTES
+
     app = FastAPI(openapi_url=None)
+    app.add_middleware(Guard, check=most_bytes)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     own_page = [Depends(same_origin)]
     routes = APIRouter(prefix="/api", dependencies=[*own_page, Depends(signed_in)])
@@ -162,10 +173,7 @@ def create_app(folder: Path | str = ".") -> FastAPI:
 
     @routes.post("/agents/{agent_id}/files")
     def add_file(agent: KnownAgent, file: UploadFile) -> dict:
-        content = file.file.read(MAX_FILE_BYTES + 1)
-        if len(content) > MAX_FILE_BYTES:
-            refuse(400, "size")
-        return call(agent, "POST", "files", files={"file": (file.filename or "", content)})
+        return call(agent, "POST", "files", files={"file": (file.filename or "", file.file.read())})
 
     @routes.delete("/agents/{agent_id}/files")
     def remove_file(agent: KnownAgent, name: str) -> dict:

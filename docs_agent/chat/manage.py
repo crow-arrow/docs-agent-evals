@@ -6,12 +6,14 @@ these addresses exist.
 
 import hmac
 from contextlib import contextmanager
+from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
+from docs_agent.chat.convert import READERS
 from docs_agent.chat.library import Busy, Library
-from docs_agent.chat.uploads import MAX_FILE_BYTES, READERS, UploadError, remove_upload, save_upload
+from docs_agent.chat.uploads import UploadError, convert, remove_upload, save_upload
 from docs_agent.config import check_address
 
 TOKEN_VARIABLE = "DOCS_AGENT_TOKEN"
@@ -54,16 +56,18 @@ def manage_routes(library: Library, limits, settings, token: str) -> APIRouter:
     @routes.get("/state")
     def state() -> dict:
         usage = {"asked": limits.asked_today(), "most": settings.day_questions}
-        return library.state() | {"usage": usage, "formats": list(READERS)}
+        uploads = {"formats": list(READERS), "limits": asdict(library.config.uploads)}
+        return library.state() | {"usage": usage} | uploads
 
     @routes.post("/files")
     def add_file(file: UploadFile) -> dict:
+        name = file.filename or ""
+        try:
+            text = convert(name, file.file.read(), library.config.uploads)
+        except UploadError as error:
+            refuse(400, str(error))
         with changing(library) as config:
-            try:
-                content = file.file.read(MAX_FILE_BYTES + 1)
-                return {"name": save_upload(config, file.filename or "", content)}
-            except UploadError as error:
-                refuse(400, str(error))
+            return {"name": save_upload(config, name, text)}
 
     @routes.delete("/files")
     def remove_file(name: str) -> dict:

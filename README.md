@@ -94,6 +94,7 @@ that must not leave your computer. `docs-agent check` lists the files that are u
 | `[judge] model`, `rules_file`, `controls` | The model that marks free-text answers, its rules, and prepared answers that test it |
 | `[judge] check_tone`, `tone_rules_file`, `tone_controls` | The same for the tone. `check_tone = false` switches this check off |
 | `[limits] run_usd`, `judge_usd` | The highest cost of one run and of one batch of the judge, 2 US dollars each by default |
+| `[uploads]` | The limits for a file from the hub, see [below](#limits-for-files) |
 | `[results] folder` | Where the runs are saved, `results` by default |
 | `[prices."MODEL"]` | `input`, `output`, `cache_write` and `cache_read` in US dollars per million tokens, for a model that is not in [prices.toml](docs_agent/prices.toml) |
 
@@ -104,7 +105,7 @@ Give an address in place of the folder, or both:
 ```toml
 [documents]
 website = "https://docs.example.com/guide/"
-max_pages = 500
+max_pages = 300
 ```
 
 ```bash
@@ -219,6 +220,29 @@ What the hub changes is saved by the agent, in the folder `.docs-agent` next to 
 [Postgres](#choose-a-host). The address of a website from the hub is used in place of the one in the config.
 The hub itself keeps only the list of the agents with their tokens, in the file `docs-agent-hub.sqlite`.
 
+#### Limits for files
+
+A separate process without any key reads each file, so a damaged file cannot stop the chat. A file above
+a limit is refused as a whole, and the hub says which limit it was. You can change each one in the config
+of the agent:
+
+```toml
+[uploads]
+max_file_mb = 4              # 100 at most
+max_pages = 300              # of a PDF
+max_characters = 2_000_000   # of the text in the file
+max_seconds = 120            # to read the file
+max_memory_mb = 150          # to read the file, only on Linux and in Docker
+```
+
+These defaults stay below the limits of [Vercel](https://vercel.com/docs/functions/limitations) (4.5 MB and
+300 seconds for each request) and of the
+[smallest container](https://developers.cloudflare.com/containers/platform/limits/) of Cloudflare (256 MiB
+of memory). On your own server, you can raise them.
+
+Agent and hub check the token or the sign-in before they accept a file, and they stop every request that is
+larger than it may be.
+
 ## Install the chat and the hub
 
 You can install each part on its own, on the same computer or on different ones, with Docker or as a
@@ -327,8 +351,7 @@ A host that stops the container between two questions cannot read the website ag
 scheduler call `/refresh` of the agent once a day with the header `Authorization: Bearer <CRON_SECRET>`. Vercel sends
 this header by itself when `vercel.json` has
 `{"crons": [{"path": "/refresh", "schedule": "0 4 * * *"}]}`. The whole website must be read within the
-time that the host allows for one request, so lower `max_pages` if it is not. Vercel also refuses uploads
-above 4.5 MB.
+time that the host allows for one request, 5 minutes on Vercel. Lower `max_pages` if it takes longer.
 
 | Variable of the hub | Meaning |
 |---|---|

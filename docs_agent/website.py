@@ -64,7 +64,7 @@ class PageError(Exception):
 class Website:
     address: str
     copy: Path
-    max_pages: int = 500
+    max_pages: int = 300
     internal_network: bool = False
 
 

@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, BeforeValidator, StringConstraints
 from starlette.exceptions import HTTPException
 
+from docs_agent.chat.guard import FORM_BYTES, SMALL_BYTES, Guard
 from docs_agent.chat.library import Busy, Library
 from docs_agent.chat.limits import Limits
 from docs_agent.chat.manage import TOKEN_VARIABLE, has_bearer, manage_routes
@@ -33,6 +34,7 @@ from docs_agent.config import CONFIG_NAME, STATE_FOLDER
 STATIC = Path(__file__).with_name("static")
 REFRESH_VARIABLE = "CRON_SECRET"
 SHORTEST_SECRET = 16
+CHAT_BYTES = 256_000
 MAX_QUESTION = 500
 MAX_ANSWER = 4000
 MAX_TURNS = 4
@@ -111,7 +113,21 @@ def create_app(config_file: Path | str = CONFIG_NAME, client=None) -> FastAPI:
         yield
         library.close()
 
+    token = os.environ.get(TOKEN_VARIABLE)
+
+    def most_bytes(request: Request) -> int:
+        path = request.scope["path"]
+        if path == "/ask":
+            return CHAT_BYTES
+        if token and path.startswith("/manage"):
+            if not has_bearer(request, token):
+                raise HTTPException(401, "token")
+            if path == "/manage/files":
+                return library.config.uploads.max_file_bytes + FORM_BYTES
+        return SMALL_BYTES
+
     app = FastAPI(openapi_url=None, lifespan=lifespan)
+    app.add_middleware(Guard, check=most_bytes)
     app.state.library = library
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -123,7 +139,6 @@ def create_app(config_file: Path | str = CONFIG_NAME, client=None) -> FastAPI:
     def refused(request: Request, error: HTTPException) -> JSONResponse:
         return reply(error.status_code, {"error": error.detail})
 
-    token = os.environ.get(TOKEN_VARIABLE)
     if token:
         app.include_router(manage_routes(library, limits, settings, token))
 

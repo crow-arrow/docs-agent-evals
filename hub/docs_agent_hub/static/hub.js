@@ -20,7 +20,7 @@ function translate(element) {
   for (const item of element.querySelectorAll("[data-label]")) item.setAttribute("aria-label", t(item.dataset.label));
 }
 
-const problemText = (reason) => texts[`error_${reason}`] || texts.error_other;
+const problemText = (reason) => t(texts[`error_${reason}`] ? `error_${reason}` : "error_other", state?.limits);
 
 async function call(method, path, body) {
   const isForm = body instanceof FormData;
@@ -114,6 +114,7 @@ async function load() {
     isReading = state.website.is_reading;
     if (isFirst) {
       $("address").value = state.website.address;
+      $("formats").textContent = t("formats", state.limits);
       $("file").accept = state.formats.join(",");
       $("problem").textContent = "";
     }
@@ -205,12 +206,15 @@ function upload(files) {
     for (const file of files) {
       const body = new FormData();
       body.append("file", file);
+      $("file-state").textContent = t("uploading", { name: file.name });
       try {
+        if (file.size > state.limits.max_file_mb * 1e6) throw new Error("size");
         await callAgent("POST", "files", body);
       } catch (error) {
         problems.push(`${file.name}: ${problemText(error.message)}`);
       }
     }
+    $("file-state").textContent = "";
     $("problem").textContent = problems.join("\n");
   });
 }

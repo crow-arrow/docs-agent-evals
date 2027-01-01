@@ -233,6 +233,34 @@ def test_hub_and_agent_do_not_import_each_other():
     for folder, other in (("hub/docs_agent_hub", "docs_agent"), ("docs_agent", "docs_agent_hub")):
         for file in (root / folder).rglob("*.py"):
             for node in ast.walk(ast.parse(file.read_text())):
-                names = [item.name for item in getattr(node, "names", [])]
+                names = [getattr(item, "name", "") for item in getattr(node, "names", [])]
                 modules = [getattr(node, "module", None) or "", *names]
                 assert other not in {name.split(".")[0] for name in modules}, file
+
+
+def body_that_must_not_be_read():
+    yield b"x" * 1000
+    raise AssertionError("the body was read")
+
+
+def test_a_stranger_cannot_send_a_file(tmp_path, agent):
+    web = start(tmp_path, signed_in=False)
+    for path in ("agents/1/files", "agents/1/website", "agents"):
+        response = web.post(f"/api/{path}", content=body_that_must_not_be_read())
+        assert (response.status_code, response.json()) == (401, {"error": "signed_out"})
+    assert web.post("/api/login", content=b"x" * 70_000).json() == {"error": "size"}
+
+
+def test_the_limit_of_the_agent_is_explained(tmp_path, agent):
+    web = start(tmp_path)
+    path = f"/api/agents/{add(web).json()['id']}"
+    limit = web.get(f"{path}/state").json()["limits"]["max_file_mb"] * 1_000_000
+    for size in (limit + 1, limit + 1_000_000):
+        response = web.post(f"{path}/files", files={"file": ("a.md", b"x" * size)})
+        assert response.json() == {"error": "size"}
+
+
+def test_hub_and_agent_have_the_same_guard():
+    root = Path(__file__).parents[2]
+    guards = [root / name / "guard.py" for name in ("docs_agent/chat", "hub/docs_agent_hub")]
+    assert guards[0].read_text() == guards[1].read_text()

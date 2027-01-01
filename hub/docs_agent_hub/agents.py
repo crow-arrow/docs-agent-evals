@@ -13,6 +13,7 @@ FILE_NAME = "docs-agent-hub.sqlite"
 CONNECT_SECONDS = 5
 REQUEST_SECONDS = 30
 READING_SECONDS = 800
+SLOW_PATHS = ("website", "refresh", "files")
 ADDRESS = re.compile(r"https?://[^\s/?#@]+(/[^\s?#]*)?")
 
 CREATE_TABLES = (
@@ -121,8 +122,8 @@ class Agents:
 
 
 def call(agent: Agent, method: str, path: str, **options) -> dict:
-    """Send one request to an agent. Reading a website can take minutes on some hosts."""
-    wait_seconds = READING_SECONDS if path in ("website", "refresh") else REQUEST_SECONDS
+    """Send one request to an agent. Reading a website or a large file can take minutes."""
+    wait_seconds = READING_SECONDS if path in SLOW_PATHS else REQUEST_SECONDS
     timeout = httpx2.Timeout(CONNECT_SECONDS, read=wait_seconds, write=REQUEST_SECONDS)
     try:
         response = httpx2.request(
@@ -144,7 +145,7 @@ def call(agent: Agent, method: str, path: str, **options) -> dict:
     reason = content.get("error") if isinstance(content, dict) else None
     if response.status_code == 401:
         raise AgentError(502, "token")
-    if response.status_code == 413:
+    if response.status_code == 413 and reason != "size":
         raise AgentError(400, "size_host")
     if not isinstance(reason, str) or (response.status_code == 404 and reason != "not_found"):
         raise AgentError(502, "no_agent")

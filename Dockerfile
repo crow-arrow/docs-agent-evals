@@ -2,7 +2,7 @@ FROM python:3.13-slim AS build
 WORKDIR /app
 RUN pip install --no-cache-dir "uv>=0.11,<0.12"
 COPY . .
-RUN uv sync --frozen --no-dev --package docs-agent-evals --extra chat --no-editable
+RUN uv sync --compile-bytecode --frozen --no-dev --package docs-agent-evals --extra chat --no-editable
 
 FROM python:3.13-slim
 RUN useradd --uid 1000 docs-agent && install -d -o docs-agent /data
