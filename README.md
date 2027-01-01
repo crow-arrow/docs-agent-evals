@@ -156,8 +156,8 @@ These keys are optional:
 - `history`: earlier turns, `[{"question": "...", "answer": "..."}]`, to test follow-up questions.
 - `max_words`: the longest answer that you accept. `more_detail` also asks for more words than the
   answer before had.
-- `language`: `en`, `de` or `ru`. Code checks that no sentence of the answer is in another of these
-  languages.
+- `language`: `en` or `de`. Code checks that no sentence of the answer is in the other one or in
+  another script.
 
 Good questions need facts from two places, touch a limit such as "only for email", or ask for
 something that sounds likely but is not in the documents. Write some from real questions of your

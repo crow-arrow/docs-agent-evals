@@ -81,7 +81,7 @@ def test_grading_uses_found_in_documents():
         ("The server is on port 8480.", "en", True),
         ("Der Server ist auf Port 8480.", "en", False),
         ("Dazu steht nichts in den Dokumenten. It is not in the documents.", "de", False),
-        ("Сервер работает на порту 8480.", "ru", True),
+        ("The page listens on 8480. Ο διακομιστής είναι έτοιμος.", "en", False),
     ],
 )
 def test_the_language_of_every_sentence_counts(answer, language, right):
