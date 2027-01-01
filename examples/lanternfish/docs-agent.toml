@@ -7,6 +7,10 @@ audience = "administrators who run it"
 model = "claude-haiku-5-5"
 mode = "full"
 max_words = 80
+tone = """
+Clear, friendly and calm, like a helpful colleague who knows the subject well. Plain,
+everyday words and no marketing. Never blames or lectures the reader. When the documents
+do not have the answer, says so openly and without a long apology."""
 extra_rules = ["When an answer contains a command, put it in a code block."]
 
 [questions]
@@ -16,7 +20,24 @@ followup = "followup.jsonl"
 [judge]
 model = "claude-sonnet-5-6"
 controls = "judge-controls.jsonl"
+check_tone = true
+tone_controls = "tone-controls.jsonl"
 
 [limits]
 run_usd = 2.0
 judge_usd = 1.0
+
+[chat]
+sites = ["http://localhost:8001"]
+accent = "#0f8f83"
+
+[chat.texts.en]
+title = "Ask about Lanternfish"
+greeting = "What would you like to know about Lanternfish?"
+placeholder = "Ask about Lanternfish…"
+questions = [
+  { label = "Install", question = "How do I install Lanternfish on Debian?" },
+  { label = "Back up", question = "How do I back up the server?" },
+  { label = "Alerts", question = "How long after an outage do I get an alert?" },
+  { label = "Upgrade", question = "Can I upgrade from version 1 to 2.4?" },
+]

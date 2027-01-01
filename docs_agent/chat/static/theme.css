@@ -1,0 +1,39 @@
+:root {
+  --accent: #2563eb;
+  --on-accent: #ffffff;
+  --background: light-dark(#f6f7f9, #101316);
+  --surface: light-dark(#ffffff, #16191d);
+  --surface-2: light-dark(#eff1f4, #23282e);
+  --line: light-dark(#dfe3e8, #353b43);
+  --text: light-dark(#15181c, #eceff2);
+  --muted: light-dark(#5a636e, #a2abb5);
+  --accent-text: light-dark(
+    color-mix(in srgb, var(--accent) 72%, #000),
+    color-mix(in srgb, var(--accent) 65%, #fff)
+  );
+  --bad: light-dark(#ab2a20, #ff9d94);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  color-scheme: light dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+a {
+  color: var(--accent-text);
+}

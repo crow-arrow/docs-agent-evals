@@ -8,7 +8,7 @@ from docs_agent.tools import without_part
 DIRECT = "direct"
 FREE_TEXT = "free_text"
 NOT_IN_DOCUMENTS = "not_in_documents"
-LANGUAGES = ("en", "de", "ru")
+LANGUAGES = ("en", "de")
 
 
 def normalize(text: str) -> str:
@@ -53,6 +53,10 @@ ENGLISH = frozenset(
 )
 
 
+def is_not_latin(char: str) -> bool:
+    return char.isalpha() and "LATIN" not in unicodedata.name(char, "")
+
+
 def is_in_language(text: str, language: str) -> bool:
     """True when no sentence is in another language."""
     for sentence in re.split(r"(?<=[.!?:])\s+|\n", text):
@@ -60,7 +64,7 @@ def is_in_language(text: str, language: str) -> bool:
         found = {
             "en": sum(word in ENGLISH for word in words),
             "de": sum(word in GERMAN for word in words),
-            "ru": sum(bool(re.search("[а-яё]", word)) for word in words),
+            "other script": sum(any(map(is_not_latin, word)) for word in words),
         }
         if max(found.values()) > found[language]:
             return False

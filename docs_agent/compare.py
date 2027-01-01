@@ -8,7 +8,7 @@ from docs_agent.questions import read_jsonl
 from docs_agent.summary import cached_share
 
 HEADER = (
-    *("Set", "Model", "Mode", "Effort", "Rules", "Correct", "To mark", "Right section"),
+    *("Set", "Model", "Mode", "Effort", "Rules", "Correct", "To mark", "Tone", "Right section"),
     *("Errors", "Words", "Longest", "Cached", "Time", "Cost"),
 )
 
@@ -24,6 +24,7 @@ def table_row(run_dir: Path) -> tuple[str, ...]:
         correct += f" ({len(summary['regraded'])} regraded)"
     seconds = summary["seconds_median"]
     sections = summary["correct_tool_calls"]
+    tone = summary.get("right_tone", {"of": 0})
     return (
         summary["set"],
         summary["model"],
@@ -32,6 +33,7 @@ def table_row(run_dir: Path) -> tuple[str, ...]:
         summary["rules"],
         correct,
         str(summary["to_mark_by_hand"]),
+        f"{tone['count']} of {tone['of']}" if tone["of"] else "-",
         f"{sections['count']} of {sections['of']}" if sections["of"] else "-",
         str(summary["errors"]),
         f"{median(words):.0f}" if words else "-",

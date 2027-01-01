@@ -32,6 +32,11 @@ ANSWER_SCHEMA = {
     "additionalProperties": False,
 }
 
+SOURCE_RULES = """
+A fourth field, `sources`: the names of the documents that the answer comes from, at most 3, the \
+most important first, exactly as the documents are named. Empty when the documents do not have \
+the answer."""
+
 
 @dataclass
 class Trace:
@@ -48,6 +53,17 @@ class AgentResult:
     short_answer: str
     found_in_documents: bool
     trace: Trace
+    sources: tuple[str, ...] = ()
+
+
+TONE_RULES = """
+Tone:
+
+- {tone}
+- The tone is only about how you say something. It never changes a fact, a limit, a command or a \
+setting, and it never adds a promise.
+- `short_answer` has no tone. It stays plain.
+"""
 
 
 class UnusableResponse(Exception):
@@ -64,6 +80,7 @@ def build_rules(config: Config) -> str:
         "subject": config.subject,
         "audience": config.audience,
         "max_words": str(config.max_words),
+        "tone": TONE_RULES.replace("{tone}", config.tone) if config.tone else "",
         "extra_rules": f"\nMore rules:\n\n{extra}" if extra else "",
     }
     rules = config.rules_file.read_text(encoding="utf-8").strip()
@@ -107,12 +124,22 @@ class Agent:
         mode: str = FULL,
         effort: str = "medium",
         cache: bool = True,
+        with_sources: bool = False,
     ):
         self.client = client
         self.model = model
         self.mode = mode
         self.effort = effort
         self.cache = cache
+        self.names = frozenset(documents) if with_sources else frozenset()
+        self.schema = ANSWER_SCHEMA
+        if with_sources:
+            rules += SOURCE_RULES
+            names = {"type": "array", "items": {"type": "string"}}
+            self.schema = ANSWER_SCHEMA | {
+                "properties": ANSWER_SCHEMA["properties"] | {"sources": names},
+                "required": [*ANSWER_SCHEMA["required"], "sources"],
+            }
         self.system = build_system_prompt(rules, documents, mode)
         self.tools = DocumentTools(documents) if mode == SEARCH else None
 
@@ -139,6 +166,9 @@ class Agent:
                 short_answer=fields["short_answer"],
                 found_in_documents=fields["found_in_documents"],
                 trace=trace,
+                sources=tuple(
+                    dict.fromkeys(name for name in fields.get("sources", ()) if name in self.names)
+                ),
             )
         except (IndexError, KeyError, TypeError, json.JSONDecodeError) as error:
             raise UnusableResponse(f"unreadable reply: {error!r}", trace) from error
@@ -187,7 +217,7 @@ class Agent:
             messages=messages,
             output_config={
                 "effort": self.effort,
-                "format": {"type": "json_schema", "schema": ANSWER_SCHEMA},
+                "format": {"type": "json_schema", "schema": self.schema},
             },
             **({"tools": DEFINITIONS} if self.tools else {}),
         )

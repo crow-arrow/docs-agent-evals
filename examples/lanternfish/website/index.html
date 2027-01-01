@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lanternfish</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="http://localhost:8000/widget.js" async></script>
+</head>
+<body>
+  <header>
+    <strong>Lanternfish</strong>
+    <nav>
+      <a href="#checks">Checks</a>
+      <a href="#install">Install</a>
+      <a href="#backup">Backup</a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <h1>Know that it is down before your customers do</h1>
+      <p>Lanternfish checks your websites and services from one machine, shows their state on a public page and sends an alert when one of them stops answering.</p>
+    </section>
+    <table>
+      <caption>Status right now</caption>
+      <tr><th scope="row">Shop</th><td>http, every 30 s</td><td class="up">Up</td></tr>
+      <tr><th scope="row">Database</th><td>tcp, every 60 s</td><td class="up">Up</td></tr>
+      <tr><th scope="row">Office router</th><td>ping, every 60 s</td><td class="down">Down</td></tr>
+    </table>
+    <section id="checks">
+      <h2>Three kinds of checks</h2>
+      <p><code>http</code> expects a status code from 200 to 399, <code>tcp</code> opens a connection, and <code>ping</code> sends an ICMP echo request. A service counts as down after three failed checks in a row.</p>
+    </section>
+    <section id="install">
+      <h2>One package on Debian and Ubuntu</h2>
+      <pre>sudo apt install ./lanternfish_2.4.0_amd64.deb
+sudo systemctl enable --now lanternfish</pre>
+    </section>
+    <section id="backup">
+      <h2>A backup while the server is running</h2>
+      <pre>lanternfish backup /srv/backup/lanternfish.db</pre>
+    </section>
+  </main>
+  <footer>Lanternfish is a made-up product. This page shows how the chat looks on a website.</footer>
+</body>
+</html>

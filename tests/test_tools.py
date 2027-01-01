@@ -74,9 +74,11 @@ def test_a_long_section_is_cut_without_losing_text(separator):
 
 
 def test_search_puts_the_best_section_first():
-    tools = DocumentTools({"a.md": DOCUMENT, "б.md": "## Копия\nСервер хранит копию."})
+    tools = DocumentTools(
+        {"a.md": DOCUMENT, "β.md": "## Αντίγραφο\nΟ διακομιστής κρατά αντίγραφο."}
+    )
     assert tools.search_docs("append-only backup").startswith("a.md#Backups")
-    assert tools.search_docs("копия сервера").startswith("б.md#Копия")
+    assert tools.search_docs("αντίγραφο").startswith("β.md#Αντίγραφο")
 
 
 def test_search_without_a_match_and_wrong_calls():

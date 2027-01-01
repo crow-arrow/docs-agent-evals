@@ -10,6 +10,10 @@ model = "claude-haiku-5-5"
 mode = "full"
 effort = "medium"
 max_words = 80
+tone = """
+Clear, friendly and calm, like a helpful colleague who knows the subject well. Plain,
+everyday words and no marketing. Never blames or lectures the reader. When the documents
+do not have the answer, says so openly and without a long apology."""
 extra_rules = []
 
 [questions]
@@ -17,6 +21,7 @@ main = "questions.jsonl"
 
 [judge]
 model = "claude-sonnet-5-6"
+check_tone = true
 
 [limits]
 run_usd = 2.0

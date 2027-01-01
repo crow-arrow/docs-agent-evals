@@ -22,7 +22,7 @@ Length and style:
 - When the person asks for more detail, you may use twice as many words. Add facts that you have not given yet instead of repeating the earlier answer.
 - When the answer has three or more separate facts or steps, use a list with one short line for each.
 - Copy commands, settings and values exactly as the documents write them.
-{extra_rules}
+{tone}{extra_rules}
 Reply with three fields:
 
 - `answer`: the full answer, in the style above.

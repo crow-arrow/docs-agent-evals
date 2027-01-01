@@ -6,6 +6,7 @@ from statistics import median
 
 from docs_agent.grade import DIRECT, FREE_TEXT, NOT_IN_DOCUMENTS, grade
 from docs_agent.questions import read_jsonl
+from docs_agent.tone import TONE_FILE
 
 
 def latest(marks: list[dict]) -> dict:
@@ -47,7 +48,8 @@ def refresh_summary(run_dir: Path, cases: dict) -> dict:
     """Count one run again with all marks and accepted forms that there are now."""
     file = run_dir / "summary.json"
     by_judge = read_jsonl(run_dir / "judge.jsonl")
-    judge_cost = sum(mark["cost_usd"] for mark in by_judge)
+    by_tone = read_jsonl(run_dir / TONE_FILE)
+    judge_cost = sum(mark["cost_usd"] for mark in by_judge + by_tone)
     by_judge = [m for m in by_judge if "facts" in m and same_facts(m, cases.get(m["id"]))]
     first = read_jsonl(run_dir / "results.jsonl")
     regraded = regrade(first, cases)
@@ -57,6 +59,9 @@ def refresh_summary(run_dir: Path, cases: dict) -> dict:
     changed = [new["id"] for old, new in zip(first, regraded, strict=True) if old != new]
     summary["regraded"] = changed
     summary["direct_score_in_the_run"] = count([row for row in first if row["type"] == DIRECT])
+    fits = {mark["id"]: mark["fits"] for mark in by_tone if "fits" in mark}
+    if fits:
+        summary["right_tone"] = {"count": sum(fits.values()), "of": len(fits)}
     summary["judge_cost_usd"] = round(judge_cost, 6)
     file.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
@@ -141,6 +146,9 @@ def format_summary(summary: dict) -> str:
     lengths = summary["right_length"]
     if lengths["of"]:
         lines.append(f"Right length: {lengths['count']} of {lengths['of']}")
+    tone = summary.get("right_tone", {"of": 0})
+    if tone["of"]:
+        lines.append(f"Right tone, its own score: {tone['count']} of {tone['of']}")
     lines.append(f"Errors, not in the score: {summary['errors']}")
     if summary["seconds_median"] is not None:
         lines.append(
