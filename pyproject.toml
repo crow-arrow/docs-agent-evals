@@ -26,7 +26,7 @@ chat = [
     "fastapi>=0.170,<1",
     "mammoth>=1.8,<2",
     "psycopg[binary]>=3.3,<4",
-    "pypdf>=5,<7",
+    "pypdf>=7.2,<8",
     "python-multipart>=0.0.20,<1",
     "uvicorn>=0.58,<1",
 ]
